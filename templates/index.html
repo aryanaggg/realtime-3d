@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Realtime 3D Motion Tracker</title>
+    <meta name="description" content="Turn your smartphone into a real-time 3D motion capture device. Stream sensor data to your desktop instantly.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="app-wrapper">
+        <!-- Ambient background orbs -->
+        <div class="glow-orb orb-1"></div>
+        <div class="glow-orb orb-2"></div>
+
+        <!-- ============================================================
+             MOBILE VIEW  (shown only on small screens)
+             Top half: controls / Bottom half: 3D preview
+        ============================================================ -->
+        <div id="mobileView" class="mobile-view" style="display:none">
+            <!-- Mobile Header -->
+            <header class="mobile-header">
+                <div class="mobile-header-left">
+                    <span class="pulse-dot"></span>
+                    <span class="mobile-title">3D Tracker</span>
+                </div>
+                <div id="mobileSessionBadge" class="session-badge">No Session</div>
+            </header>
+
+            <!-- Mobile Top: Sensor Controls -->
+            <div class="mobile-controls">
+
+                <!-- Connection status strip -->
+                <div id="mobileDeviceStrip" class="device-strip">
+                    <div class="device-strip-label">Session Devices</div>
+                    <div id="mobileDeviceList" class="device-list">
+                        <span class="device-chip offline">No devices</span>
+                    </div>
+                </div>
+
+                <!-- Status indicators -->
+                <div class="mobile-status-grid">
+                    <div class="status-tile">
+                        <div class="status-tile-label">Status</div>
+                        <div id="mobileStatusText" class="status-tile-value status-idle">Idle</div>
+                    </div>
+                    <div class="status-tile">
+                        <div class="status-tile-label">Calibration</div>
+                        <div id="mobileCalibText" class="status-tile-value">Pending</div>
+                    </div>
+                    <div class="status-tile">
+                        <div class="status-tile-label">Reference</div>
+                        <div id="mobileReferenceText" class="status-tile-value">Waiting</div>
+                    </div>
+                    <div class="status-tile tile-wide">
+                        <div class="status-tile-label">Position (X · Y · Z)</div>
+                        <div id="mobilePosText" class="status-tile-value coord-mono">0.00 · 0.00 · 0.00</div>
+                    </div>
+                </div>
+
+                <!-- Capture mode selector -->
+                <div class="mobile-section">
+                    <div class="section-label">Capture Mode</div>
+                    <div class="mode-pill-group">
+                        <label class="mode-pill">
+                            <input type="radio" name="mobileMode" value="single" checked onchange="setMode('single')">
+                            <span>🎯 Single</span>
+                        </label>
+                        <label class="mode-pill">
+                            <input type="radio" name="mobileMode" value="continuous" onchange="setMode('continuous')">
+                            <span>🔄 Continuous</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Big action buttons -->
+                <div class="mobile-actions">
+                    <button id="mobileStartBtn" class="action-btn btn-start" onclick="startTracking()">
+                        <span class="action-icon">▶</span>
+                        <span class="action-label">Start Streaming</span>
+                        <span class="action-sub">Tap to send sensors</span>
+                    </button>
+                    <div class="action-row">
+                        <button id="mobileStopBtn" class="action-btn-sm btn-stop" onclick="stopTracking()" disabled>
+                            <span>■</span> Stop
+                        </button>
+                        <button id="mobileResetBtn" class="action-btn-sm btn-reset" onclick="resetSession()">
+                            <span>↺</span> Reset
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mobile Bottom: 3D Live Preview -->
+            <div class="mobile-preview">
+                <div class="preview-header">
+                    <span class="preview-title">Live 3D Preview</span>
+                    <div class="preview-hud">
+                        <span>Pts: <b id="mobilePointCount">0</b></span>
+                        <button class="btn-mini is-active" data-viewer-follow="true" onclick="setViewerFollow(true)" title="Follow phone direction">▣</button>
+                        <button class="btn-mini is-active" data-viewer-mode="orbit" onclick="setViewerMode('orbit')" title="Orbit view">⤾</button>
+                        <button class="btn-mini" data-viewer-mode="pan" onclick="setViewerMode('pan')" title="Pan view">✥</button>
+                        <button class="btn-mini" onclick="zoomViewer('in')" title="Zoom in">＋</button>
+                        <button class="btn-mini" onclick="zoomViewer('out')" title="Zoom out">−</button>
+                        <button class="btn-mini" onclick="fitViewer()" title="Fit capture">⌖</button>
+                        <button class="btn-mini" onclick="topView()" title="Top view">□</button>
+                        <button class="btn-mini" onclick="resetCamera()" title="Reset camera">⟳</button>
+                        <button class="btn-mini btn-mini-danger" id="mobileClearBtn" onclick="clearViewer3D()" disabled>✕</button>
+                    </div>
+                </div>
+                <div id="mobileViewer3D" class="mobile-viewer-container"></div>
+                <div class="timeline-bar mobile-timeline">
+                    <button id="mobileTimelinePlayBtn" class="btn-mini" onclick="toggleTimelinePlayback()">Play</button>
+                    <input id="mobileTimelineSlider" type="range" min="0" max="0" value="0" disabled oninput="scrubTimeline(this.value)">
+                    <span id="mobileTimelineTime" class="timeline-time">0.0s</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================================
+             DESKTOP VIEW  (shown only on large screens)
+        ============================================================ -->
+        <div id="desktopView" class="desktop-view" style="display:none">
+            <div class="container">
+
+                <!-- Desktop Header -->
+                <header class="header">
+                    <div class="header-left">
+                        <span class="pulse-dot"></span>
+                        <h1>Realtime 3D Motion</h1>
+                    </div>
+                    <!-- Connected Devices Bar -->
+                    <div id="deviceBar" class="device-bar">
+                        <span class="device-bar-label">Connected Devices</span>
+                        <div id="deviceList" class="device-list"></div>
+                    </div>
+                </header>
+
+                <!-- Main 3-column grid -->
+                <div class="main-layout-grid">
+
+                    <!-- LEFT: Setup & Controls -->
+                    <div class="panel control-panel glass-card">
+
+                        <!-- Step 1: Session -->
+                        <div class="ctrl-section">
+                            <div class="ctrl-section-title">
+                                <span class="step-badge">01</span>
+                                Session Sync
+                            </div>
+                            <div class="input-group">
+                                <input type="text" id="sessionId" placeholder="Session Code" readonly>
+                                <button onclick="createNewSession()" class="btn btn-primary" title="Create a fresh session and generate QR for phone">
+                                    New Session
+                                </button>
+                            </div>
+                            <!-- QR Code -->
+                            <div class="qr-block">
+                                <div class="qr-header">
+                                    <span>📷</span>
+                                    <span>Scan with iPhone to pair as sensor</span>
+                                </div>
+                                <div class="qr-display">
+                                    <canvas id="qrCanvas" width="130" height="130"></canvas>
+                                </div>
+                                <p class="qr-url" id="qrUrl"></p>
+                            </div>
+                        </div>
+
+                        <!-- Step 2: Mode -->
+                        <div class="ctrl-section">
+                            <div class="ctrl-section-title">
+                                <span class="step-badge">02</span>
+                                Capture Mode
+                            </div>
+                            <div class="mode-selector-grid">
+                                <label class="mode-card">
+                                    <input type="radio" name="mode" value="single" checked onchange="setMode(this.value)">
+                                    <div class="mode-content">
+                                        <span class="mode-icon">🎯</span>
+                                        <span class="mode-title">Single</span>
+                                        <span class="mode-desc">Snap one position</span>
+                                    </div>
+                                </label>
+                                <label class="mode-card">
+                                    <input type="radio" name="mode" value="continuous" onchange="setMode(this.value)">
+                                    <div class="mode-content">
+                                        <span class="mode-icon">🔄</span>
+                                        <span class="mode-title">Continuous</span>
+                                        <span class="mode-desc">Draw 3D paths</span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Step 3: Controls -->
+                        <div class="ctrl-section">
+                            <div class="ctrl-section-title">
+                                <span class="step-badge">03</span>
+                                Live Controls
+                            </div>
+                            <div class="control-btns">
+                                <button id="startBtn" onclick="startTracking()" class="btn btn-success btn-full" disabled
+                                    title="Start receiving sensor data from paired iPhone">
+                                    <span>▶</span> Start Streaming
+                                </button>
+                                <div class="btn-row">
+                                    <button id="stopBtn" onclick="stopTracking()" class="btn btn-danger" disabled
+                                        title="Stop sensor stream (keeps data)">
+                                        <span>■</span> Stop
+                                    </button>
+                                    <button id="resetBtn" onclick="resetSession()" class="btn btn-warning" disabled
+                                        title="Clear all data and restart calibration">
+                                        ↺ Reset
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Live telemetry mini-card -->
+                            <div class="telemetry-mini">
+                                <div class="tele-row">
+                                    <span class="tele-label">Stream Status</span>
+                                    <span class="tele-value" id="statusText">Disconnected</span>
+                                </div>
+                                <div class="tele-row">
+                                    <span class="tele-label">Calibration</span>
+                                    <span class="tele-value" id="calibratedText">Pending</span>
+                                </div>
+                                <div class="tele-row">
+                                    <span class="tele-label">Position X·Y·Z</span>
+                                    <span class="tele-value coord-mono" id="positionText">0.00 · 0.00 · 0.00</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Step 4: Export -->
+                        <div class="ctrl-section">
+                            <div class="ctrl-section-title">
+                                <span class="step-badge">04</span>
+                                Export Model
+                            </div>
+                            <select id="exportFormat" class="select-modern" title="Choose 3D file format">
+                                <option value="obj">OBJ — Universal (Blender, Maya)</option>
+                                <option value="ply">PLY — Point Cloud (MeshLab)</option>
+                                <option value="stl">STL — 3D Print Ready</option>
+                                <option value="json">JSON — Web / Developer</option>
+                            </select>
+                            <div class="checkbox-options">
+                                <label class="custom-checkbox" title="Export the path as a 3D tube">
+                                    <input type="checkbox" id="includeLine">
+                                    <span class="checkmark"></span>
+                                    Path Tube
+                                </label>
+                                <label class="custom-checkbox" title="Export position markers as spheres">
+                                    <input type="checkbox" id="includeSpheres" checked>
+                                    <span class="checkmark"></span>
+                                    Sphere Markers
+                                </label>
+                            </div>
+                            <button onclick="exportModel()" class="btn btn-info btn-full" disabled id="exportBtn"
+                                title="Download the 3D model file">
+                                ⬇ Export &amp; Download
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- CENTER: 3D Viewer -->
+                    <div class="panel viewer-panel glass-card">
+                        <div class="viewer-header">
+                            <h2>Live 3D Preview</h2>
+                            <div class="viewer-actions">
+                                <button onclick="setViewerFollow(true)" class="btn btn-xs btn-secondary" data-viewer-follow="true" title="Follow the phone/camera direction">▣ Follow</button>
+                                <button onclick="setViewerMode('orbit')" class="btn btn-xs btn-secondary is-active" data-viewer-mode="orbit" title="Drag to orbit around the capture">⤾ Orbit</button>
+                                <button onclick="setViewerMode('pan')" class="btn btn-xs btn-secondary" data-viewer-mode="pan" title="Drag to pan across the scene">✥ Pan</button>
+                                <button onclick="zoomViewer('in')" class="btn btn-xs btn-secondary" title="Zoom in">＋</button>
+                                <button onclick="zoomViewer('out')" class="btn btn-xs btn-secondary" title="Zoom out">−</button>
+                                <button onclick="fitViewer()" class="btn btn-xs btn-secondary" title="Fit all points in view">⌖ Fit</button>
+                                <button onclick="topView()" class="btn btn-xs btn-secondary" title="View capture from above">□ Top</button>
+                                <button onclick="undo3D()" class="btn btn-xs btn-secondary" id="undoBtn" disabled title="Undo last point">↶ Undo</button>
+                                <button onclick="redo3D()" class="btn btn-xs btn-secondary" id="redoBtn" disabled title="Redo point">↷ Redo</button>
+                                <button onclick="clearViewer3D()" class="btn btn-xs btn-danger-soft" id="clearBtn" disabled title="Clear 3D scene">✕ Clear</button>
+                                <button onclick="resetCamera()" class="btn btn-xs btn-secondary" title="Reset camera view">⟳ Camera</button>
+                            </div>
+                        </div>
+                        <div class="viewer-wrapper">
+                            <div id="viewer3D" class="viewer-container"></div>
+                            <div class="hud-overlay">
+                                <div class="hud-stat">Points: <span id="pointCount">0</span></div>
+                                <div class="hud-stat">History: <span id="historyDepth">0</span></div>
+                                <div class="hud-stat">Phone: <span id="livePhoneName">Waiting</span></div>
+                                <div class="hud-stat">XYZ: <span id="livePhonePosition">0.00 / 0.00 / 0.00</span></div>
+                                <div class="hud-stat">Facing: <span id="livePhoneHeading">--</span></div>
+                                <div class="hud-stat">Reference: <span id="livePhoneReference">Waiting</span></div>
+                                <div class="hud-stat">Time: <span id="livePhoneTime">0.0s</span></div>
+                            </div>
+                        </div>
+                        <div class="viewer-settings">
+                            <div class="timeline-bar">
+                                <button id="timelinePlayBtn" class="btn btn-xs btn-secondary" onclick="toggleTimelinePlayback()">Play</button>
+                                <input id="timelineSlider" type="range" min="0" max="0" value="0" disabled oninput="scrubTimeline(this.value)">
+                                <span id="timelineTime" class="timeline-time">0.0s</span>
+                            </div>
+                            <div class="toggle-group">
+                                <label class="toggle-switch" title="Show/hide path line">
+                                    <input type="checkbox" id="showLine" checked onchange="updateVisualization()">
+                                    <span class="slider"></span> Path Line
+                                </label>
+                                <label class="toggle-switch" title="Show/hide sphere markers">
+                                    <input type="checkbox" id="showSpheres" checked onchange="updateVisualization()">
+                                    <span class="slider"></span> Markers
+                                </label>
+                                <label class="toggle-switch" title="Show/hide reference grid">
+                                    <input type="checkbox" id="showGrid" checked onchange="updateVisualization()">
+                                    <span class="slider"></span> Grid
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT: Telemetry -->
+                    <div class="panel telemetry-panel glass-card">
+                        <div class="panel-header">
+                            <h2>Sensor Feed</h2>
+                            <span class="live-badge" id="liveBadge">LIVE</span>
+                        </div>
+
+                        <div class="chart-box">
+                            <div class="chart-label">Acceleration (m/s²)</div>
+                            <div class="chart-wrapper">
+                                <canvas id="accelChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="readings-section">
+                            <div class="readings-header">
+                                <span>Raw Readings</span>
+                                <span class="readings-count" id="readingsCountBadge">Last 10</span>
+                            </div>
+                            <div class="data-table-modern">
+                                <div class="table-hdr">
+                                    <div>Time</div>
+                                    <div>Accel X·Y·Z</div>
+                                    <div>Gyro α·β·γ</div>
+                                    <div>Position</div>
+                                </div>
+                                <div id="readingsContainer" class="table-body-modern">
+                                    <div class="table-empty">Waiting for sensor data…</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div><!-- /main-layout-grid -->
+
+                <footer class="footer">
+                    <p>© 2026 Realtime 3D Motion Tracker — Premium Spatial Capture</p>
+                </footer>
+            </div>
+        </div>
+
+    </div><!-- /app-wrapper -->
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="{{ url_for('static', filename='js/3d_renderer.js') }}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <script src="{{ url_for('static', filename='js/qrious.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

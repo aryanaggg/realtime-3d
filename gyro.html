@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<body style="font-family:Arial;padding:20px;">
+
+<h2>Realtime Motion Tracking</h2>
+
+<button id="start">Start</button>
+
+<pre id="data"></pre>
+
+<script>
+
+let ws;
+
+document.getElementById("start").onclick = async () => {
+
+    if (
+        typeof DeviceMotionEvent !== "undefined" &&
+        typeof DeviceMotionEvent.requestPermission === "function"
+    ) {
+
+        const permission =
+            await DeviceMotionEvent.requestPermission();
+
+        if (permission !== "granted") {
+            alert("Permission denied");
+            return;
+        }
+    }
+
+    ws = new WebSocket(
+        "wss:// https://gulp-cache-monstrous.ngrok-free.dev"
+    );
+
+    ws.onopen = () => {
+
+        window.addEventListener(
+            "devicemotion",
+            (event) => {
+
+                const data = {
+
+                    accel: {
+                        x: event.acceleration.x,
+                        y: event.acceleration.y,
+                        z: event.acceleration.z
+                    },
+
+                    gyro: {
+                        alpha: event.rotationRate.alpha,
+                        beta: event.rotationRate.beta,
+                        gamma: event.rotationRate.gamma
+                    }
+                };
+
+                ws.send(JSON.stringify(data));
+
+                document.getElementById(
+                    "data"
+                ).innerText =
+                    JSON.stringify(data, null, 2);
+            }
+        );
+    };
+};
+
+</script>
+
+</body>
+</html>

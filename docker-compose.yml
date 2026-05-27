@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  realtime-3d:
+    build: .
+    container_name: realtime-3d
+    ports:
+      - "5000:5000"
+      - "8765:8765"
+    volumes:
+      - ./output:/app/output
+      - ./templates:/app/templates
+      - ./static:/app/static
+    environment:
+      - FLASK_ENV=development
+      - LOG_LEVEL=INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  app_output:
